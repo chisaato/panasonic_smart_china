@@ -381,7 +381,9 @@ class PanasonicACEntity(PanasonicBaseEntity):
         return None
 
     def _update_local_state(self, res):
-        self._is_on = (_as_int(res.get('runStatus')) == 1)
+        self._is_on = (
+            _as_int(res.get('runStatus')) == self._profile.status_on_value
+        )
 
         p_mode = _as_int(res.get('runMode'))
         for ha_mode, pm in self._hvac_map.items():
@@ -415,7 +417,7 @@ class PanasonicACEntity(PanasonicBaseEntity):
     def _build_hvac_command(self, hvac_mode):
         p_mode = self._hvac_map.get(hvac_mode, self._hvac_map[self._default_hvac_mode])
         return {
-            "runStatus": 1,
+            "runStatus": self._profile.status_on_value,
             "runMode": p_mode,
             "setTemperature": int(self._last_active_target_temperature * self._temp_scale),
         }
@@ -423,21 +425,26 @@ class PanasonicACEntity(PanasonicBaseEntity):
     def _build_on_command(self):
         hvac_mode = self._hvac_mode if self._hvac_mode != HVACMode.OFF else self._default_hvac_mode
         return {
-            "runStatus": 1,
+            "runStatus": self._profile.status_on_value,
             "runMode": self._hvac_map.get(hvac_mode, self._hvac_map[self._default_hvac_mode]),
             "setTemperature": int(self._last_active_target_temperature * self._temp_scale),
         }
 
     def _build_off_command(self):
-        return {"runStatus": 0}
+        return {"runStatus": self._profile.status_off_value}
 
     def _build_send_payload(self, changes, current_params):
-        """空调：Read-Modify-Write + safe_keys 过滤"""
-        current_params.update(changes)
-
+        """空调：Read-Modify-Write + safe_keys 过滤 + profile 注入字段"""
         safe_keys = self._profile.safe_status_keys
-        params = {k: v for k, v in current_params.items() if k in safe_keys}
-
+        # Defaults first: fill keys the cloud status did not provide.
+        params = dict(self._profile.set_payload_defaults)
+        params.update(
+            {k: v for k, v in current_params.items() if k in safe_keys}
+        )
+        # Requested changes win over the echoed status.
+        params.update(changes)
+        # Profile overrides (e.g. buzzer=65) always win.
+        params.update(self._profile.set_payload_overrides)
         return params
 
     async def async_set_temperature(self, **kwargs):
@@ -461,7 +468,9 @@ class PanasonicACEntity(PanasonicBaseEntity):
             if val is None:
                 _LOGGER.warning("Unsupported fan mode %s for %s", fan_mode, self._device_id)
                 return
-            changes = {"windSet": val, "muteMode": 0}
+            changes = {"windSet": val}
+            if FAN_MUTE in self._fan_overrides:
+                changes["muteMode"] = 0
         await self._send_command(changes)
 
 

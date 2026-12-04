@@ -44,10 +44,18 @@ class PanasonicProfile:
     token_strategy: str = TOKEN_STRATEGY_DEVICE_ID_SHA512
     temp_scale: int = 1
     default_hvac_mode: Any | None = None
+    # Raw status value that means "on" / "off". Old ducted firmware uses 1/0,
+    # the 2024+ AirconCommon/AirconWH protocol uses 48/49.
+    status_on_value: int = 1
+    status_off_value: int = 0
     hvac_mapping: dict[Any, int] = field(default_factory=dict)
     fan_mapping: dict[str, int] = field(default_factory=dict)
     fan_payload_overrides: dict[str, dict[str, Any]] = field(default_factory=dict)
     safe_status_keys: frozenset[str] = frozenset()
+    # Values merged into the set payload (defaults only fill missing keys,
+    # overrides always win over both status and requested changes).
+    set_payload_defaults: dict[str, Any] = field(default_factory=dict)
+    set_payload_overrides: dict[str, Any] = field(default_factory=dict)
     cookie_required: bool = False
     referer_template: str | None = None
     extra_control_headers: dict[str, str] = field(default_factory=dict)

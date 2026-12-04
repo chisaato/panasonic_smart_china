@@ -57,10 +57,18 @@ MODEL_FIELD_CANDIDATES = (
 )
 
 
+def _normalize_ssid(value: str) -> str:
+    """Accept both a raw SSID and the ``SSID=`` prefix used by the app."""
+    ssid = value.strip()
+    if ssid.upper().startswith("SSID="):
+        ssid = ssid[5:].strip()
+    return ssid
+
+
 class PanasonicConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """Account-level config flow."""
 
-    VERSION = 2
+    VERSION = 3
 
     def __init__(self) -> None:
         self._username: str | None = None
@@ -72,7 +80,14 @@ class PanasonicConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         self._device_support_map: dict[str, dict[str, Any]] = {}
 
     async def async_step_user(self, user_input=None):
-        """Log in to the Panasonic account."""
+        """Choose how to connect to the Panasonic account."""
+        return self.async_show_menu(
+            step_id="user",
+            menu_options=["login", "session"],
+        )
+
+    async def async_step_login(self, user_input=None):
+        """Log in with account credentials (starts a new cloud session)."""
         errors = {}
 
         if user_input is not None:
@@ -102,11 +117,64 @@ class PanasonicConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 return await self.async_step_devices()
 
         return self.async_show_form(
-            step_id="user",
+            step_id="login",
             data_schema=vol.Schema(
                 {
                     vol.Required(CONF_USERNAME): str,
                     vol.Required(CONF_PASSWORD): str,
+                }
+            ),
+            errors=errors,
+        )
+
+    async def async_step_session(self, user_input=None):
+        """Reuse the session already logged in on the phone (no new login).
+
+        A fresh UsrLogin invalidates the previous session on Panasonic's
+        cloud, which logs the phone app out. Importing the existing SSID
+        avoids that entirely.
+        """
+        errors = {}
+
+        if user_input is not None:
+            ssid = _normalize_ssid(user_input[CONF_SSID])
+            usr_id = str(user_input[CONF_USR_ID]).strip()
+            family_id = str(user_input.get(CONF_FAMILY_ID, "0")).strip() or "0"
+            real_family_id = str(user_input.get(CONF_REAL_FAMILY_ID, "")).strip()
+            try:
+                client = PanasonicApiClient(self.hass, ssid)
+                devices = await client.get_devices(
+                    usr_id, family_id, real_family_id
+                )
+            except PanasonicApiError as err:
+                _LOGGER.error("Session import failed: %s", err)
+                errors["base"] = "cannot_connect"
+            else:
+                if not devices:
+                    return self.async_abort(reason="no_devices_found")
+
+                self._username = user_input.get(CONF_USERNAME) or usr_id
+                self._usr_id = usr_id
+                self._ssid = ssid
+                self._family_id = family_id
+                self._real_family_id = real_family_id
+                self._devices = devices
+                self._analyze_device_support()
+
+                await self.async_set_unique_id(usr_id)
+                self._abort_if_unique_id_configured()
+
+                return await self.async_step_devices()
+
+        return self.async_show_form(
+            step_id="session",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_SSID): str,
+                    vol.Required(CONF_USR_ID): str,
+                    vol.Optional(CONF_FAMILY_ID, default="0"): str,
+                    vol.Required(CONF_REAL_FAMILY_ID): str,
+                    vol.Optional(CONF_USERNAME): str,
                 }
             ),
             errors=errors,
@@ -188,30 +256,55 @@ class PanasonicConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         return await self.async_step_reauth_confirm()
 
     async def async_step_reauth_confirm(self, user_input=None):
-        """Ask for the account password and refresh the account session."""
+        """Refresh the account session with a password or an imported SSID."""
         errors = {}
 
         if user_input is not None:
-            try:
-                login = await PanasonicApiClient(self.hass).authenticate(
-                    self._username,
-                    user_input[CONF_PASSWORD],
-                )
-            except PanasonicApiError as err:
-                _LOGGER.error("Reauth failed: %s", err)
-                errors["base"] = "cannot_connect"
+            reauth_entry = self._get_reauth_entry()
+            new_data = dict(reauth_entry.data)
+            ssid_input = (user_input.get(CONF_SSID) or "").strip()
+            if ssid_input:
+                ssid = _normalize_ssid(ssid_input)
+                try:
+                    await PanasonicApiClient(self.hass, ssid).get_devices(
+                        reauth_entry.data[CONF_USR_ID],
+                        reauth_entry.data.get(CONF_FAMILY_ID, "0"),
+                        reauth_entry.data[CONF_REAL_FAMILY_ID],
+                    )
+                except PanasonicApiError as err:
+                    _LOGGER.error("Session import failed: %s", err)
+                    errors["base"] = "cannot_connect"
+                else:
+                    new_data[CONF_SSID] = ssid
+                    return self.async_update_reload_and_abort(
+                        reauth_entry, data=new_data
+                    )
             else:
-                reauth_entry = self._get_reauth_entry()
-                new_data = dict(reauth_entry.data)
-                new_data[CONF_USR_ID] = login.usr_id
-                new_data[CONF_SSID] = login.ssid
-                new_data[CONF_FAMILY_ID] = login.family_id
-                new_data[CONF_REAL_FAMILY_ID] = login.real_family_id
-                return self.async_update_reload_and_abort(reauth_entry, data=new_data)
+                try:
+                    login = await PanasonicApiClient(self.hass).authenticate(
+                        self._username,
+                        user_input[CONF_PASSWORD],
+                    )
+                except PanasonicApiError as err:
+                    _LOGGER.error("Reauth failed: %s", err)
+                    errors["base"] = "cannot_connect"
+                else:
+                    new_data[CONF_USR_ID] = login.usr_id
+                    new_data[CONF_SSID] = login.ssid
+                    new_data[CONF_FAMILY_ID] = login.family_id
+                    new_data[CONF_REAL_FAMILY_ID] = login.real_family_id
+                    return self.async_update_reload_and_abort(
+                        reauth_entry, data=new_data
+                    )
 
         return self.async_show_form(
             step_id="reauth_confirm",
-            data_schema=vol.Schema({vol.Required(CONF_PASSWORD): str}),
+            data_schema=vol.Schema(
+                {
+                    vol.Optional(CONF_PASSWORD): str,
+                    vol.Optional(CONF_SSID): str,
+                }
+            ),
             errors=errors,
         )
 

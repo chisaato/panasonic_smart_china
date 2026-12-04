@@ -2,11 +2,30 @@
   "config": {
     "step": {
       "user": {
+        "title": "选择连接方式",
+        "description": "登录会开启新的云端会话，可能把手机 App 挤下线；导入手机 App 现有会话则不会。",
+        "menu_options": {
+          "login": "账号密码登录",
+          "session": "导入手机 App 会话（不挤掉手机）"
+        }
+      },
+      "login": {
         "title": "登录松下账号",
         "description": "请输入松下智能家电 App（中国版）的账号密码。插件会以账号为粒度添加设备。",
         "data": {
           "username": "手机号",
           "password": "密码"
+        }
+      },
+      "session": {
+        "title": "导入手机 App 会话",
+        "description": "从手机 App 的数据中复制当前会话，无需重新登录，也不会挤掉手机。SSID 可直接粘贴完整的 SSID=... 形式。",
+        "data": {
+          "SSID": "会话 SSID",
+          "usrId": "用户 ID",
+          "familyId": "家庭 ID（一般为 0）",
+          "realFamilyId": "真实家庭 ID",
+          "username": "备注名称（可选）"
         }
       },
       "devices": {
@@ -17,9 +36,10 @@
         }
       },
       "reauth_confirm": {
-        "title": "重新登录松下账号",
-        "description": "松下账号会话已失效，请重新输入密码。",
+        "title": "刷新松下账号会话",
+        "description": "可粘贴手机 App 当前会话 SSID（不会挤掉手机），或输入密码重新登录。",
         "data": {
+          "SSID": "会话 SSID（推荐）",
           "password": "密码"
         }
       }
