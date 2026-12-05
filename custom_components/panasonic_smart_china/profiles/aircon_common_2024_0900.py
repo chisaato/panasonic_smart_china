@@ -50,12 +50,15 @@ WIND_SET_MAX = 55
 # Wind-direction option sets for the verified units (upType=1, leftType=1).
 # Values come from portraitWindSetAryOne (DA) / orientationWindSetAry (UA)
 # in the official control-page JS app.648b9fc8.js.
+# The portrait options are ordered from top to bottom by the control page
+# (direction_up01@3x .. direction_up05@3x): 方向1 is the highest position
+# (confirmed on-device) and 方向5 the lowest.
 PORTRAIT_WIND_OPTIONS = {
-    "方向1": 65,
+    "方向1（最高）": 65,
     "方向2": 68,
     "方向3": 67,
     "方向4": 69,
-    "方向5": 66,
+    "方向5（最低）": 66,
     "自动": 70,
 }
 ORIENTATION_WIND_OPTIONS = {
