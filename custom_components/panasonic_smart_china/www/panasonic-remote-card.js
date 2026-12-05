@@ -18,6 +18,14 @@ const available = (state) => state && !["unknown", "unavailable"].includes(state
 const numeric = (value) => typeof value === "number" && Number.isFinite(value);
 
 class PanasonicRemoteCard extends HTMLElement {
+  static getConfigElement() {
+    return document.createElement("panasonic-remote-card-editor");
+  }
+
+  static getStubConfig() {
+    return { device_id: "", name: "空调遥控器" };
+  }
+
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
@@ -249,6 +257,101 @@ class PanasonicRemoteCard extends HTMLElement {
   }
 }
 
+class PanasonicRemoteCardEditor extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" });
+  }
+
+  setConfig(config) {
+    this._config = { ...config };
+    this.render();
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    this.render();
+  }
+
+  _updateConfig(key, value) {
+    this._config = { ...this._config, [key]: value };
+    this.dispatchEvent(new CustomEvent("config-changed", {
+      detail: { config: { ...this._config } },
+      bubbles: true,
+      composed: true,
+    }));
+  }
+
+  render() {
+    if (!this._config) return;
+    if (!this.shadowRoot.querySelector("select")) {
+      this.shadowRoot.innerHTML = `
+        <style>
+          :host { display: block; color: var(--primary-text-color); }
+          * { box-sizing: border-box; }
+          .fields { display: grid; gap: 20px; padding: 8px 0; }
+          label { display: grid; gap: 8px; font-size: 14px; }
+          select, input { width: 100%; min-width: 0; min-height: 48px; padding: 12px;
+            font: inherit; color: var(--primary-text-color); border: 1px solid var(--divider-color);
+            border-radius: 12px; background: var(--card-background-color); }
+          select:focus-visible, input:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+          select:disabled { cursor: not-allowed; }
+          .hint { margin: 0; font-size: 13px; line-height: 1.6; color: var(--secondary-text-color); overflow-wrap: anywhere; }
+          [hidden] { display: none; }
+        </style>
+        <div class="fields">
+          <label for="device">空调设备
+            <select id="device" aria-describedby="device-hint"></select>
+          </label>
+          <p id="device-hint" class="hint" role="status"></p>
+          <label for="name">卡片名称
+            <input id="name" type="text" placeholder="空调遥控器">
+          </label>
+        </div>`;
+      this.shadowRoot.querySelector("select").addEventListener("change", (event) => {
+        this._updateConfig("device_id", event.target.value);
+      });
+      this.shadowRoot.querySelector("input").addEventListener("input", (event) => {
+        this._updateConfig("name", event.target.value);
+      });
+    }
+
+    const devices = new Map();
+    for (const state of Object.values(this._hass?.states || {})) {
+      if (!state.entity_id?.startsWith("climate.") || !state.attributes?.device_id) continue;
+      const deviceId = String(state.attributes.device_id);
+      if (!devices.has(deviceId)) {
+        devices.set(deviceId, state.attributes.friendly_name || deviceId);
+      }
+    }
+    const current = this._config.device_id || "";
+    const options = ['<option value="" disabled>请选择空调设备</option>'];
+    if (current && !devices.has(current)) {
+      options.push(`<option value="${escapeHtml(current)}">（当前值：${escapeHtml(current)}）</option>`);
+    }
+    for (const [deviceId, label] of devices) {
+      options.push(`<option value="${escapeHtml(deviceId)}">${escapeHtml(label)}</option>`);
+    }
+    const select = this.shadowRoot.querySelector("select");
+    const markup = options.join("");
+    if (this._optionsMarkup !== markup) {
+      select.innerHTML = markup;
+      this._optionsMarkup = markup;
+    }
+    select.value = current;
+    select.disabled = !devices.size && !current;
+    const hint = this.shadowRoot.querySelector(".hint");
+    hint.textContent = devices.size ? "" : "暂无可选空调设备，请确认已添加集成且空调实体已加载。";
+    hint.hidden = Boolean(devices.size);
+    const name = this.shadowRoot.querySelector("input");
+    const value = this._config.name ?? "";
+    if (name.value !== value) name.value = value;
+  }
+}
+
+if (!customElements.get("panasonic-remote-card-editor")) {
+  customElements.define("panasonic-remote-card-editor", PanasonicRemoteCardEditor);
+}
 if (!customElements.get("panasonic-remote-card")) {
   customElements.define("panasonic-remote-card", PanasonicRemoteCard);
 }

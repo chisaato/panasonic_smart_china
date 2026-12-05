@@ -128,7 +128,7 @@ adb shell 'su -c "grep -oE \"string name=.(USRID|realFamilyId|familyId).>[^<]+\"
 
 1. 进入 Lovelace 仪表盘的「资源」（通常在 设置 → 仪表盘 → 右上角菜单 → 资源；必要时先启用用户高级模式）。
 2. 添加资源 `/panasonic_smart_china/panasonic-remote-card.js`，类型选择「JavaScript 模块」。资源由集成自动提供，无需手动复制文件。
-3. 添加手动卡片，填写以下 YAML。`device_id` 请从该空调实体的属性中复制，不是 HA 设备页面网址中的设备注册 ID。
+3. 添加卡片。卡片支持可视化编辑器：在「空调设备」下拉框中选择对应空调、填写卡片名称即可，无需手填 `device_id`。也可切换到 YAML 模式手动配置，此时 `device_id` 请从该空调实体的属性中复制，不是 HA 设备页面网址中的设备注册 ID。
 
 ```yaml
 type: custom:panasonic-remote-card
