@@ -146,6 +146,15 @@ class PanasonicWindDirectionSelect(SelectEntity):
         return self._available
 
     @property
+    def extra_state_attributes(self) -> dict[str, str]:
+        """提供前端匹配设备及风向轴所需的属性。"""
+        return {
+            **(super().extra_state_attributes or {}),
+            "device_id": self._device_id,
+            "field": self._field,
+        }
+
+    @property
     def device_info(self):
         info = DeviceInfo(
             identifiers={(DOMAIN, self._device_id)},

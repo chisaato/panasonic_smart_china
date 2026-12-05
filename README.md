@@ -122,6 +122,38 @@ adb shell 'su -c "grep -oE \"string name=.(USRID|realFamilyId|familyId).>[^<]+\"
 
 注意：SSID 等同于账号密码，不要公开发布或提交到仓库。会话过期后，在手机 App 重新登录并重新导出即可。
 
+## 空调遥控器卡片
+
+卡片模拟实体空调遥控器，可调整电源、运行模式、设定温度、风速、上下风向和左右风向。所有按钮只修改页面内的待应用设置，点击底部「应用」后才通过 `panasonic_smart_china.apply_preset` 批量下发；不会在编辑过程中逐项控制设备。可选模式、风速和风向以设备实体提供的选项为准。
+
+1. 进入 Lovelace 仪表盘的「资源」（通常在 设置 → 仪表盘 → 右上角菜单 → 资源；必要时先启用用户高级模式）。
+2. 添加资源 `/panasonic_smart_china/panasonic-remote-card.js`，类型选择「JavaScript 模块」。资源由集成自动提供，无需手动复制文件。
+3. 添加手动卡片，填写以下 YAML。`device_id` 请从该空调实体的属性中复制，不是 HA 设备页面网址中的设备注册 ID。
+
+```yaml
+type: custom:panasonic-remote-card
+device_id: <实体属性 device_id>
+name: 主空调
+```
+
+`name` 可省略，默认显示「空调遥控器」。请勿在公开示例中填写真实设备 ID、SSID 或账号信息。
+
+场景需要的整组设置也可由脚本或自动化直接调用同一个批量服务（例如在自动化动作中使用下方 YAML）。风向值必须与对应 select 实体的 `options` 原值完全一致，以下风向仅为示例，请按设备实际选项替换；风速使用 climate 实体 `fan_modes` 中的原值（例如小写 `high`），不要传中文显示名称。
+
+```yaml
+action: panasonic_smart_china.apply_preset
+data:
+  device_id: <实体属性 device_id>
+  turn_on: true
+  hvac_mode: cool
+  target_temperature: 26
+  wind_set: high
+  portrait_wind: "方向1（最高）"
+  orientation_wind: "正对"
+```
+
+`turn_on: false` 表示关机；同时指定 `turn_on` 和 `hvac_mode` 时，显式电源设置优先。服务成功后卡片显示「已应用」，设备实际状态以随后实体更新为准。
+
 ## 使用说明
 
 ### 温度控制

@@ -6,6 +6,7 @@ from .profiles import (
 from .profiles.ducted_ac_0900 import FAN_MAX, FAN_MIN, FAN_MUTE
 
 DOMAIN = "panasonic_smart_china"
+SERVICE_APPLY_PRESET = "apply_preset"
 
 CONF_USR_ID = "usrId"
 CONF_USERNAME = "username"

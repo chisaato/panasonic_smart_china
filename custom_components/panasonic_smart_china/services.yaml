@@ -1,0 +1,57 @@
+apply_preset:
+  name: 批量设置
+  description: 读取设备当前状态，覆盖指定字段并保留其他可写字段，一次提交。选项 label 必须与设备 profile 一致。
+  fields:
+    device_id:
+      name: 设备 ID
+      description: 集成中的设备协议 ID（实体属性 device_id），不是 Home Assistant 设备注册表 ID。
+      required: true
+      example: "example_device_0900"
+      selector:
+        text:
+    portrait_wind:
+      name: 上下风向
+      description: 设备支持的上下风向选项 label。
+      example: "方向1（最高）"
+      selector:
+        text:
+    orientation_wind:
+      name: 左右风向
+      description: 设备支持的左右风向选项 label。
+      example: "最右"
+      selector:
+        text:
+    wind_set:
+      name: 风速
+      description: 设备 profile 的风速 label，区分大小写。
+      example: "high"
+      selector:
+        text:
+    hvac_mode:
+      name: 工作模式
+      description: 设置工作模式；off 表示关机，其他模式不改变当前电源状态。
+      example: "cool"
+      selector:
+        select:
+          options:
+            - "off"
+            - "auto"
+            - "cool"
+            - "heat"
+            - "dry"
+            - "fan_only"
+    target_temperature:
+      name: 目标温度
+      description: 目标温度（摄氏度），按设备温度精度换算。
+      example: 26
+      selector:
+        number:
+          mode: box
+          step: 0.5
+          unit_of_measurement: "°C"
+    turn_on:
+      name: 电源
+      description: true 开机，false 关机；显式指定时优先于 hvac_mode 的电源设置。
+      example: true
+      selector:
+        boolean:

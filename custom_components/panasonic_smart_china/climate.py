@@ -157,6 +157,11 @@ class PanasonicBaseEntity(ClimateEntity):
         return self._available
 
     @property
+    def extra_state_attributes(self) -> dict[str, str]:
+        """提供前端匹配实体所需的设备 ID。"""
+        return {**(super().extra_state_attributes or {}), "device_id": self._device_id}
+
+    @property
     def device_info(self):
         device_info = DeviceInfo(
             identifiers={(DOMAIN, self._device_id)},
