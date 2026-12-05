@@ -5,6 +5,7 @@ from pathlib import Path
 import voluptuous as vol
 
 from homeassistant.components.climate.const import HVACMode
+from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import (
@@ -207,10 +208,15 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 async def async_setup(hass: HomeAssistant, config: dict):
     hass.data.setdefault(DOMAIN, {})
     if not hass.services.has_service(DOMAIN, SERVICE_APPLY_PRESET):
-        hass.http.register_static_path(
-            "/panasonic_smart_china",
-            Path(__file__).parent / "www",
-            cache_headers=False,
+        www_dir = str(Path(__file__).parent / "www")
+        await hass.http.async_register_static_paths(
+            [
+                StaticPathConfig(
+                    "/panasonic_smart_china",
+                    www_dir,
+                    cache_headers=False,
+                )
+            ]
         )
 
         async def async_handle_apply_preset(call: ServiceCall) -> None:

@@ -2,7 +2,7 @@
   "domain": "panasonic_smart_china",
   "name": "Panasonic Smart China",
   "documentation": "https://github.com/mcdona1d/panasonic_smart_china",
-  "dependencies": [],
+  "dependencies": ["http"],
   "codeowners": [],
   "requirements": [],
   "version": "2.2.0",
