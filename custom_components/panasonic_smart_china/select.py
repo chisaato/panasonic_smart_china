@@ -9,6 +9,7 @@ direction never discards the rest of the device's live state.
 from __future__ import annotations
 
 import logging
+import time
 from datetime import timedelta
 
 from homeassistant.components.select import SelectEntity
@@ -17,6 +18,7 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.event import async_track_time_interval
 
 from .api import PanasonicApiAuthError, PanasonicApiClient, PanasonicApiError
+from .locks import get_device_write_lock
 from .const import (
     CONF_CATEGORY,
     CONF_CONTROLLER_MODEL,
@@ -37,6 +39,10 @@ from .profiles import find_profile_for_device_config
 _LOGGER = logging.getLogger(__name__)
 
 POLLING_INTERVAL = timedelta(seconds=15)
+# The cloud status endpoint lags a successful write by about a second. A poll
+# landing inside that window would read the old value and roll the entity's
+# displayed option back to what it was before the user's command.
+POLL_SUPPRESS_AFTER_WRITE = 5.0
 
 
 def _as_int(value, default=None):
@@ -129,6 +135,7 @@ class PanasonicWindDirectionSelect(SelectEntity):
         self._available = False
         self._current_option = None
         self._unsub_polling = None
+        self._last_write_at = 0.0
 
     @property
     def should_poll(self):
@@ -188,6 +195,9 @@ class PanasonicWindDirectionSelect(SelectEntity):
             return
 
         self._available = True
+        if time.monotonic() - self._last_write_at < POLL_SUPPRESS_AFTER_WRITE:
+            # Keep the locally applied option; the cloud read would be stale.
+            return
         self._current_option = self._value_to_option.get(_as_int(res.get(self._field)))
 
     async def async_select_option(self, option: str):
@@ -202,22 +212,29 @@ class PanasonicWindDirectionSelect(SelectEntity):
         self.async_write_ha_state()
 
     async def _send_command(self, changes):
-        """Read-modify-write so other live fields are preserved."""
-        latest = await self._fetch_status()
-        if latest is None:
-            return
-        params = self._profile.build_set_payload(changes, latest)
-        try:
-            await self._api.set_device_status(
-                self._profile, self._usr_id, self._device_id, self._token, params
-            )
-        except PanasonicApiAuthError as err:
-            self._available = False
-            raise ConfigEntryAuthFailed("Panasonic Smart China session expired") from err
-        except PanasonicApiError as err:
-            _LOGGER.error("Set failed for %s: %s", self._device_id, err)
-            return
+        """Read-modify-write so other live fields are preserved.
+
+        Use the same per-device lock as the climate platform: concurrent
+        commands from two select entities must not echo each other's stale
+        field values back to the cloud.
+        """
+        async with get_device_write_lock(self._device_id):
+            latest = await self._fetch_status()
+            if latest is None:
+                return
+            params = self._profile.build_set_payload(changes, latest)
+            try:
+                await self._api.set_device_status(
+                    self._profile, self._usr_id, self._device_id, self._token, params
+                )
+            except PanasonicApiAuthError as err:
+                self._available = False
+                raise ConfigEntryAuthFailed("Panasonic Smart China session expired") from err
+            except PanasonicApiError as err:
+                _LOGGER.error("Set failed for %s: %s", self._device_id, err)
+                return
         self._available = True
+        self._last_write_at = time.monotonic()
 
     async def _fetch_status(self):
         try:

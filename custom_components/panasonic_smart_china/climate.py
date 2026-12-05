@@ -18,6 +18,7 @@ from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.device_registry import DeviceInfo
 
 from .api import PanasonicApiAuthError, PanasonicApiClient, PanasonicApiError
+from .locks import get_device_write_lock
 from .const import (
     CONF_CATEGORY,
     CONF_CONTROLLER_MODEL,
@@ -251,38 +252,41 @@ class PanasonicBaseEntity(ClimateEntity):
     async def _send_command(self, changes):
         """Read-Modify-Write 核心逻辑 (子类可覆盖 payload 构建)"""
 
-        # 1. Read
-        latest_params = await self._fetch_status(update_internal_state=False)
+        # Serialise read-modify-write per device: otherwise two entities can
+        # read the same stale status and the later write undoes the earlier one.
+        async with get_device_write_lock(self._device_id):
+            # 1. Read (inside the lock so it sees the previous command's result)
+            latest_params = await self._fetch_status(update_internal_state=False)
 
-        if latest_params:
-            current_params = latest_params.copy()
-        else:
-            _LOGGER.warning(
-                "Could not fetch latest status for %s; aborting command %s.",
-                self._device_id,
-                changes,
-            )
-            return
+            if latest_params:
+                current_params = latest_params.copy()
+            else:
+                _LOGGER.warning(
+                    "Could not fetch latest status for %s; aborting command %s.",
+                    self._device_id,
+                    changes,
+                )
+                return
 
-        # 2. Build payload (委托给子类)
-        params = self._build_send_payload(changes, current_params)
+            # 2. Build payload (委托给子类)
+            params = self._build_send_payload(changes, current_params)
 
-        # 3. Write
-        try:
-            await self._api.set_device_status(
-                self._profile,
-                self._usr_id,
-                self._device_id,
-                self._token,
-                params,
-            )
-        except PanasonicApiAuthError as err:
-            self._available = False
-            _LOGGER.error("Panasonic session expired while setting %s: %s", self._device_id, err)
-            raise ConfigEntryAuthFailed("Panasonic Smart China session expired") from err
-        except PanasonicApiError as err:
-            _LOGGER.error("Set failed for %s: %s", self._device_id, err)
-            return
+            # 3. Write
+            try:
+                await self._api.set_device_status(
+                    self._profile,
+                    self._usr_id,
+                    self._device_id,
+                    self._token,
+                    params,
+                )
+            except PanasonicApiAuthError as err:
+                self._available = False
+                _LOGGER.error("Panasonic session expired while setting %s: %s", self._device_id, err)
+                raise ConfigEntryAuthFailed("Panasonic Smart China session expired") from err
+            except PanasonicApiError as err:
+                _LOGGER.error("Set failed for %s: %s", self._device_id, err)
+                return
 
         # 4. 仅在服务端接受指令后更新本地状态
         self._available = True
