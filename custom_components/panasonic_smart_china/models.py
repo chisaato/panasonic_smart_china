@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 PLATFORM_CLIMATE = "climate"
+PLATFORM_SELECT = "select"
 
 ENTITY_KIND_DUCTED_AC = "ducted_ac"
 ENTITY_KIND_BATHROOM_HEATER = "bathroom_heater"
@@ -25,6 +26,15 @@ class PanasonicEndpoint:
     require_results: bool
     required_result_keys: frozenset[str] = frozenset()
     allow_non_json_response: bool = False
+
+
+@dataclass(frozen=True)
+class PanasonicWindDirection:
+    """One controllable wind-direction axis on an AC unit."""
+
+    field: str
+    name: str
+    options: dict[str, int]
 
 
 @dataclass(frozen=True)
@@ -59,10 +69,26 @@ class PanasonicProfile:
     cookie_required: bool = False
     referer_template: str | None = None
     extra_control_headers: dict[str, str] = field(default_factory=dict)
+    # Wind-direction axes exposed as select entities (e.g. portraitWindSet).
+    wind_directions: tuple[PanasonicWindDirection, ...] = ()
 
     def matches_category(self, category_id: str | None) -> bool:
         """Return whether this profile supports a Panasonic category id."""
         return bool(category_id and category_id in self.category_ids)
+
+    def build_set_payload(
+        self, changes: dict[str, Any], current_params: dict[str, Any]
+    ) -> dict[str, Any]:
+        """Build a cloud write payload via read-modify-write.
+
+        Merge order: defaults -> echoed safe status keys -> requested changes
+        -> profile overrides (which always win).
+        """
+        params = dict(self.set_payload_defaults)
+        params.update({k: v for k, v in current_params.items() if k in self.safe_status_keys})
+        params.update(changes)
+        params.update(self.set_payload_overrides)
+        return params
 
     def matches_device(
         self,

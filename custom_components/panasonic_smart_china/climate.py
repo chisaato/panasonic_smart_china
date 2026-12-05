@@ -435,17 +435,7 @@ class PanasonicACEntity(PanasonicBaseEntity):
 
     def _build_send_payload(self, changes, current_params):
         """空调：Read-Modify-Write + safe_keys 过滤 + profile 注入字段"""
-        safe_keys = self._profile.safe_status_keys
-        # Defaults first: fill keys the cloud status did not provide.
-        params = dict(self._profile.set_payload_defaults)
-        params.update(
-            {k: v for k, v in current_params.items() if k in safe_keys}
-        )
-        # Requested changes win over the echoed status.
-        params.update(changes)
-        # Profile overrides (e.g. buzzer=65) always win.
-        params.update(self._profile.set_payload_overrides)
-        return params
+        return self._profile.build_set_payload(changes, current_params)
 
     async def async_set_temperature(self, **kwargs):
         temp = kwargs.get(ATTR_TEMPERATURE)

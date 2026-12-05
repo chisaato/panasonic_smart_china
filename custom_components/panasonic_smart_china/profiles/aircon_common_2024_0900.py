@@ -20,9 +20,11 @@ from homeassistant.components.climate.const import (
 from ..models import (
     ENTITY_KIND_DUCTED_AC,
     PLATFORM_CLIMATE,
+    PLATFORM_SELECT,
     PROTOCOL_AC_STATUS,
     PanasonicEndpoint,
     PanasonicProfile,
+    PanasonicWindDirection,
 )
 from .ducted_ac_0900 import FAN_MAX, FAN_MIN
 
@@ -44,6 +46,26 @@ WIND_SET_LOW = 50
 WIND_SET_MEDIUM = 52
 WIND_SET_HIGH = 54
 WIND_SET_MAX = 55
+
+# Wind-direction option sets for the verified units (upType=1, leftType=1).
+# Values come from portraitWindSetAryOne (DA) / orientationWindSetAry (UA)
+# in the official control-page JS app.648b9fc8.js.
+PORTRAIT_WIND_OPTIONS = {
+    "方向1": 65,
+    "方向2": 68,
+    "方向3": 67,
+    "方向4": 69,
+    "方向5": 66,
+    "自动": 70,
+}
+ORIENTATION_WIND_OPTIONS = {
+    "正对": 67,
+    "最左": 66,
+    "偏左": 108,
+    "偏右": 87,
+    "最右": 65,
+    "自动": 64,
+}
 
 # Fields accepted by ACDevSetStatusNewProtocol (the JS PARAMS template plus
 # the optional capability fields). Keeping the set narrow avoids echoing
@@ -76,7 +98,7 @@ AIRCON_COMMON_2024_0900_PROFILE = PanasonicProfile(
             "CS-PR9KR10",  # AirconWH-2022-02
         }
     ),
-    ha_platforms=(PLATFORM_CLIMATE,),
+    ha_platforms=(PLATFORM_CLIMATE, PLATFORM_SELECT),
     entity_kind=ENTITY_KIND_DUCTED_AC,
     protocol=PROTOCOL_AC_STATUS,
     status_endpoint=PanasonicEndpoint(
@@ -113,6 +135,14 @@ AIRCON_COMMON_2024_0900_PROFILE = PanasonicProfile(
     # The JS always sends buzzer=65 and these zero placeholders.
     set_payload_defaults={"ervWind": 0, "ervMode": 0, "scene": 0},
     set_payload_overrides={"buzzer": 65},
+    wind_directions=(
+        PanasonicWindDirection(
+            field="portraitWindSet", name="上下风向", options=PORTRAIT_WIND_OPTIONS
+        ),
+        PanasonicWindDirection(
+            field="orientationWindSet", name="左右风向", options=ORIENTATION_WIND_OPTIONS
+        ),
+    ),
     referer_template=(
         "https://app.psmartcloud.com/ca/cn/0900/"
         "AirconCommon/index.html?deviceId={device_id}"
